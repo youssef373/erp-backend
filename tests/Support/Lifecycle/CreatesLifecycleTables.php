@@ -4,6 +4,7 @@ namespace Tests\Support\Lifecycle;
 
 use App\Services\LifecycleEngine;
 use Closure;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Throwable;
@@ -14,11 +15,16 @@ use Throwable;
 trait CreatesLifecycleTables
 {
     /**
-     * Creates the test_documents and test_document_lines tables before each test
-     * (Laravel runs setUp{TraitName} methods automatically).
+     * Runs the application migrations (users, audit trail), registers the fixture's
+     * morph alias, then creates the test_documents and test_document_lines tables
+     * before each test (Laravel runs setUp{TraitName} methods automatically).
      */
     protected function setUpCreatesLifecycleTables(): void
     {
+        $this->runApplicationMigrations();
+
+        Relation::morphMap(['test_document' => TestDocument::class]);
+
         Schema::create('test_documents', function (Blueprint $table): void {
             $table->id();
             $table->string('status')->default('draft');
@@ -35,6 +41,21 @@ trait CreatesLifecycleTables
             $table->integer('unit_price');
             $table->timestamps();
         });
+    }
+
+    /**
+     * Runs the application migrations through the migrator itself, not Artisan,
+     * so the console application is not booted before a test registers its commands.
+     */
+    private function runApplicationMigrations(): void
+    {
+        $migrator = app('migrator');
+
+        if (! $migrator->repositoryExists()) {
+            $migrator->getRepository()->createRepository();
+        }
+
+        $migrator->run(database_path('migrations'));
     }
 
     /**
