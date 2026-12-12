@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -30,6 +31,19 @@ class AppServiceProvider extends ServiceProvider
         ]);
 
         Event::listen(JobProcessing::class, $this->forgetUserBeforeWorkerJob(...));
+
+        $this->defineGates();
+    }
+
+    /**
+     * Defines the app's authorization gates.
+     *
+     * `view-audit-log` guards the system-wide audit log. It denies everyone until
+     * a role system exists; then this gate is the one place to grant access.
+     */
+    private function defineGates(): void
+    {
+        Gate::define('view-audit-log', fn (User $user): bool => false);
     }
 
     /**
