@@ -5,7 +5,10 @@ namespace App\Concerns;
 use App\Contracts\DocumentStatus;
 use App\Exceptions\DocumentLocked;
 use App\Exceptions\InvalidTransition;
+use App\Models\DocumentAuditEntry;
+use App\Services\AuditActor;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -22,8 +25,12 @@ use Throwable;
  * callers that wrap their writes in a transaction are protected from a
  * concurrent transition.
  *
- * The using model must cast `status` to a DocumentStatus enum and implement
- * `lockedStateEditableAttributes()`.
+ * Every creation and every transition writes one append-only audit entry in the
+ * same transaction, recording the actor (see AuditActor), the previous state
+ * (null for the creation) and the new state. If the entry fails, the change rolls back.
+ *
+ * The using model must cast `status` to a DocumentStatus enum, implement
+ * `lockedStateEditableAttributes()` and have an alias in the morph map.
  */
 trait HasLifecycle
 {
@@ -58,6 +65,10 @@ trait HasLifecycle
             }
         });
 
+        static::created(function (Model $document): void {
+            $document->recordAuditEntry(null, $document->lifecycleStatus());
+        });
+
         static::updating(function (Model $document): void {
             if ($document->isDirty('status') && ! $document->lifecycleTransitioning) {
                 throw InvalidTransition::directWrite();
@@ -79,6 +90,42 @@ trait HasLifecycle
                 throw DocumentLocked::forDeletion();
             }
         });
+    }
+
+    /**
+     * Saves the model; a new document and its creation entry are saved in one transaction.
+     *
+     * If the creation fails, the model is put back to unsaved, so a retry inserts
+     * it again instead of reporting success for a row that was rolled back.
+     *
+     * @param  array<string, mixed>  $options
+     */
+    public function save(array $options = []): bool
+    {
+        if ($this->exists) {
+            return parent::save($options);
+        }
+
+        try {
+            return DB::transaction(fn (): bool => parent::save($options));
+        } catch (Throwable $exception) {
+            $this->exists = false;
+            $this->wasRecentlyCreated = false;
+
+            if ($this->getIncrementing()) {
+                $this->offsetUnset($this->getKeyName());
+            }
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * The document's audit trail, oldest first.
+     */
+    public function auditEntries(): MorphMany
+    {
+        return $this->morphMany(DocumentAuditEntry::class, 'auditable')->orderBy('id');
     }
 
     /**
@@ -139,10 +186,11 @@ trait HasLifecycle
             $stored = $this->newQueryWithoutScopes()->lockForUpdate()->findOrFail($this->getKey());
             $storedAttributes = $stored->getAttributes();
             $this->setRawAttributes($storedAttributes, true);
+            $from = $this->lifecycleStatus();
 
             try {
                 if (! $this->canTransitionTo($to)) {
-                    throw InvalidTransition::between($this->lifecycleStatus(), $to);
+                    throw InvalidTransition::between($from, $to);
                 }
 
                 $this->lifecycleTransitioning = true;
@@ -153,6 +201,8 @@ trait HasLifecycle
                 } finally {
                     $this->lifecycleTransitioning = false;
                 }
+
+                $this->recordAuditEntry($from, $to);
             } catch (Throwable $exception) {
                 $this->setRawAttributes($storedAttributes, true);
 
@@ -161,5 +211,20 @@ trait HasLifecycle
 
             return $this;
         });
+    }
+
+    /**
+     * Writes one audit entry for a state change, recording the current audit actor.
+     *
+     * @param  DocumentStatus|null  $from  The previous state; null for the creation.
+     * @param  DocumentStatus  $to  The new state.
+     */
+    private function recordAuditEntry(?DocumentStatus $from, DocumentStatus $to): void
+    {
+        $this->auditEntries()->create([
+            'user_id' => app(AuditActor::class)->current()?->getKey(),
+            'from_status' => $from?->value,
+            'to_status' => $to->value,
+        ]);
     }
 }
