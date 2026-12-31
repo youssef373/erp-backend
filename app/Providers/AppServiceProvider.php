@@ -4,12 +4,16 @@ namespace App\Providers;
 
 use App\Models\User;
 use App\Services\AuditActor;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -33,6 +37,7 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(JobProcessing::class, $this->forgetUserBeforeWorkerJob(...));
 
         $this->defineGates();
+        $this->defineRateLimiters();
     }
 
     /**
@@ -49,6 +54,21 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('view-audit-log', fn (User $user): bool => false);
         Gate::define('view-business-settings', fn (User $user): bool => false);
         Gate::define('edit-business-settings', fn (User $user): bool => false);
+    }
+
+    /**
+     * Register rate limiters.
+     *
+     * The `login` limiter keys on the lowercased email so a brute-force
+     * attempt against one account cannot be spread across IP addresses,
+     * and an IP-based limit cannot lock out every user behind one NAT.
+     */
+    private function defineRateLimiters(): void
+    {
+        RateLimiter::for('login', function (Request $request): Limit {
+            return Limit::perMinute(5)
+                ->by(Str::lower($request->string('email')));
+        });
     }
 
     /**
