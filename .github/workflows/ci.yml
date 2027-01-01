@@ -156,7 +156,7 @@ jobs:
           DB_DATABASE: erp_laravel_test
           DB_USERNAME: root
           DB_PASSWORD: root
-        run: php artisan test --compact tests/Feature/Audit/MySqlAuditTriggerTest.php tests/Feature/Numbering/MySqlDocumentNumberingTest.php
+        run: php artisan test --compact tests/Feature/Audit/MySqlAuditTriggerTest.php tests/Feature/Numbering/MySqlDocumentNumberingTest.php tests/Feature/Users/MySqlLastActiveAdminTest.php tests/Feature/Users/MySqlRoleDeletionTest.php
 
   security:
     name: Dependency audit
