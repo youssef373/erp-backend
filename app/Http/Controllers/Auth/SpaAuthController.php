@@ -49,13 +49,7 @@ class SpaAuthController extends Controller
 
         $request->session()->regenerate();
 
-        return response()->json(array_merge(
-            $user->only(['id', 'name', 'email']),
-            [
-                'roles' => [],
-                'permissions' => $user->permissions(),
-            ]
-        ));
+        return response()->json($user->toSessionArray());
     }
 
     /**
