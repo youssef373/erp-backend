@@ -5,6 +5,7 @@ namespace Tests\Feature\Auth;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -117,6 +118,42 @@ class AuthTest extends TestCase
         ]);
 
         $this->assertGuest();
+    }
+
+    /**
+     * A user deactivated while holding a bearer token is refused everywhere.
+     */
+    #[TestWith(['GET', '/api/user'])]
+    #[TestWith(['GET', '/api/v1/settings'])]
+    #[TestWith(['GET', '/api/v1/roles'])]
+    #[TestWith(['GET', '/api/v1/permissions'])]
+    #[TestWith(['GET', '/api/v1/audit-entries'])]
+    #[TestWith(['POST', '/api/broadcasting/auth'])]
+    public function test_user_deactivated_after_sign_in_is_refused(string $method, string $url): void
+    {
+        $user = $this->createActiveUser();
+        $token = $user->createToken('test')->plainTextToken;
+        $user->update(['is_active' => false]);
+
+        $this->withToken($token)
+            ->json($method, $url)
+            ->assertForbidden()
+            ->assertJsonPath('error.code', 'auth.account_deactivated');
+    }
+
+    /**
+     * A user deactivated during a cookie session is refused on the next request.
+     */
+    public function test_session_stops_working_when_user_is_deactivated(): void
+    {
+        $user = $this->createActiveUser();
+        $this->actingAs($user, 'web')->getJson('/api/user')->assertOk();
+
+        $user->update(['is_active' => false]);
+
+        $this->getJson('/api/user')
+            ->assertForbidden()
+            ->assertJsonPath('error.code', 'auth.account_deactivated');
     }
 
     /**

@@ -10,13 +10,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
+use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'email', 'password', 'is_active'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, HasRoles, Notifiable;
 
     /**
      * Get the attributes that should be cast.
@@ -33,15 +34,26 @@ class User extends Authenticatable
     }
 
     /**
-     * Get the permissions available to the user.
+     * The names of every permission the user's roles (or direct grants) allow.
      *
-     * The role system (BE-7) wires this to a real permissions table.
-     * Until then every user returns an empty permission set.
-     *
-     * @return array<string, mixed>
+     * @return list<string>
      */
-    public function permissions(): array
+    public function permissionNames(): array
     {
-        return [];
+        return $this->getAllPermissions()->pluck('name')->sort()->values()->all();
+    }
+
+    /**
+     * What the SPA needs to know about the signed-in user.
+     *
+     * @return array{id: int, name: string, email: string, roles: list<string>, permissions: list<string>}
+     */
+    public function toSessionArray(): array
+    {
+        return [
+            ...$this->only(['id', 'name', 'email']),
+            'roles' => $this->getRoleNames()->sort()->values()->all(),
+            'permissions' => $this->permissionNames(),
+        ];
     }
 }
