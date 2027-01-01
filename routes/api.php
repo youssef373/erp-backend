@@ -1,8 +1,11 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuditEntryController;
+use App\Http\Controllers\Api\V1\PermissionController;
+use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\SettingsController;
 use App\Http\Controllers\Auth\SpaAuthController;
+use App\Http\Middleware\EnsureUserIsActive;
 use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
@@ -24,31 +27,31 @@ Route::post('/logout', [SpaAuthController::class, 'logout'])
     ->middleware(['auth:sanctum', StartSession::class]);
 
 Route::get('/user', function (Request $request) {
-    $user = $request->user();
-
-    return response()->json(array_merge(
-        $user->only(['id', 'name', 'email']),
-        [
-            'roles' => [],
-            'permissions' => $user->permissions(),
-        ]
-    ));
-})->middleware('auth:sanctum');
+    return response()->json($request->user()->toSessionArray());
+})->middleware(['auth:sanctum', EnsureUserIsActive::class]);
 
 // Versioned API (v1). All v1 endpoints use the ApiResponse envelope and the
-// agreed error mapping in bootstrap/app.php.
-Route::prefix('v1')->name('api.v1.')->group(function () {
+// agreed error mapping in bootstrap/app.php, and require an active signed-in user.
+Route::prefix('v1')->name('api.v1.')->middleware(['auth:sanctum', EnsureUserIsActive::class])->group(function () {
     Route::get('/audit-entries', [AuditEntryController::class, 'index'])
-        ->name('audit-entries.index')
-        ->middleware('auth:sanctum');
+        ->name('audit-entries.index');
 
     Route::get('/settings', [SettingsController::class, 'index'])
-        ->name('settings.index')
-        ->middleware('auth:sanctum');
+        ->name('settings.index');
     Route::get('/settings/{key}', [SettingsController::class, 'show'])
-        ->name('settings.show')
-        ->middleware('auth:sanctum');
+        ->name('settings.show');
     Route::put('/settings/{key}', [SettingsController::class, 'update'])
-        ->name('settings.update')
-        ->middleware('auth:sanctum');
+        ->name('settings.update');
+
+    // Roles and permissions — administered dynamically from the dashboard.
+    // Requires the `manage-roles` permission; `manage-users` is enough to read
+    // permissions. Enforced in the form requests and controllers.
+    Route::apiResource('permissions', PermissionController::class)
+        ->names('permissions');
+
+    Route::apiResource('roles', RoleController::class)
+        ->names('roles');
+
+    Route::put('/roles/{role}/permissions', [RoleController::class, 'syncPermissions'])
+        ->name('roles.sync-permissions');
 });
