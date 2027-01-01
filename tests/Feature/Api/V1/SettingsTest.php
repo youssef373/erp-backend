@@ -22,7 +22,7 @@ class SettingsTest extends TestCase
 
     /**
      * Lets any authenticated user read and write settings. The real gates
-     * deny everyone until a role system exists.
+     * allow only Admin.
      */
     private function allowSettings(): void
     {
