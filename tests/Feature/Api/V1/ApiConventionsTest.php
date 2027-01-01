@@ -78,8 +78,8 @@ class ApiConventionsTest extends TestCase
     }
 
     /**
-     * Lets every user list the audit log. The real gate denies everyone until
-     * roles exist.
+     * Lets every user list the audit log. The real gate allows only
+     * Admin.
      */
     private function allowAuditLog(): void
     {
