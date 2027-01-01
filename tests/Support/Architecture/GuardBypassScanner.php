@@ -2,6 +2,7 @@
 
 namespace Tests\Support\Architecture;
 
+use App\Concerns\HasDocumentNumber;
 use App\Concerns\HasLifecycle;
 use App\Concerns\LocksWithParentDocument;
 use Illuminate\Database\Eloquent\Model;
@@ -11,9 +12,10 @@ use ReflectionClass;
 /**
  * Finds application code that writes to guarded models without firing model events.
  *
- * Guarded models are documents (HasLifecycle) and document lines
- * (LocksWithParentDocument). Their guards and the audit trail run on model
- * events, so query-builder writes, raw SQL on their tables and withoutEvents()
+ * Guarded models are documents (HasLifecycle), numbered documents
+ * (HasDocumentNumber) and document lines (LocksWithParentDocument). Their guards,
+ * numbering and the audit trail run on model events, so query-builder writes,
+ * raw SQL on their tables and withoutEvents()
  * slip past them silently.
  *
  * The scan is text-based and best effort: comments are ignored and each
@@ -53,7 +55,7 @@ final class GuardBypassScanner
 
             $traits = class_uses_recursive($class);
 
-            if (in_array(HasLifecycle::class, $traits, true) || in_array(LocksWithParentDocument::class, $traits, true)) {
+            if (array_intersect([HasDocumentNumber::class, HasLifecycle::class, LocksWithParentDocument::class], $traits) !== []) {
                 $guarded[class_basename($class)] = (new $class)->getTable();
             }
         }

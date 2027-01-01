@@ -49,6 +49,12 @@ trait HasLifecycle
     private bool $lifecycleTransitioning = false;
 
     /**
+     * How many times a transition is tried when the database reports a deadlock or
+     * lock timeout. Retries only happen when transitionTo() opens the outermost transaction.
+     */
+    private const TRANSITION_ATTEMPTS = 3;
+
+    /**
      * Registers the creating, updating and deleting guards on the model.
      */
     public static function bootHasLifecycle(): void
@@ -169,7 +175,8 @@ trait HasLifecycle
      * Runs in a transaction that locks the row, then syncs this model to the stored
      * values before validating. If anything fails, the in-memory model is restored
      * to the stored state, so it never keeps a status that was rolled back.
-     * The model must have no unsaved changes.
+     * The model must have no unsaved changes. A deadlock retries the whole
+     * transition, unless the caller's own transaction surrounds it.
      *
      * @param  DocumentStatus  $to  The state to move to.
      * @return $this
@@ -210,7 +217,7 @@ trait HasLifecycle
             }
 
             return $this;
-        });
+        }, self::TRANSITION_ATTEMPTS);
     }
 
     /**

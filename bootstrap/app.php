@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\ApiExceptionRenderer;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -27,4 +28,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // Every error on a versioned API (api/v1/*, api/v2/*, ...) uses the ApiResponse envelope with a stable
+        // error code. Other routes keep Laravel's default error responses.
+        ApiExceptionRenderer::register($exceptions);
     })->create();
