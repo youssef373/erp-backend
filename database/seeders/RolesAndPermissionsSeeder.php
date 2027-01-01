@@ -16,6 +16,8 @@ class RolesAndPermissionsSeeder extends Seeder
      * Writes the roles and permissions to the database. Safe to run on every
      * deploy: a new role gets everything UserRole lists, while an existing role
      * only gains permissions created by this run, so changes an Admin made are kept.
+     * The exceptions are the locked permissions: Admin always gets `manage-users`
+     * and `manage-roles` back, and every other role loses `manage-users`.
      *
      * It runs in one transaction: a run that failed halfway would otherwise leave
      * permissions that the next run no longer treats as new.
@@ -45,6 +47,15 @@ class RolesAndPermissionsSeeder extends Seeder
                         || in_array($permission, $newPermissions, true),
                 ));
             }
+
+            Role::findByName(UserRole::Admin->value, 'web')
+                ->givePermissionTo([UserPermission::ManageUsers, UserPermission::ManageRoles]);
+
+            Role::query()
+                ->where('name', '!=', UserRole::Admin->value)
+                ->whereRelation('permissions', 'name', UserPermission::ManageUsers->value)
+                ->get()
+                ->each(fn (Role $role) => $role->revokePermissionTo(UserPermission::ManageUsers));
         });
 
         $registrar->forgetCachedPermissions();
