@@ -423,4 +423,56 @@ class RolesAndPermissionsApiTest extends TestCase
 
         $this->assertFalse(Gate::forUser($salesRep->fresh())->allows('record-payments'));
     }
+
+    /**
+     * The admin role always keeps `manage-users`, since no other role can have it.
+     */
+    public function test_admin_role_cannot_lose_manage_users(): void
+    {
+        $role = Role::findByName('admin', 'web');
+
+        $this->actingAsAdmin();
+
+        $this->putJson('/api/v1/roles/'.$role->id.'/permissions', ['permissions' => ['manage-roles']])
+            ->assertUnprocessable()
+            ->assertJsonPath('error.errors.permissions.0', 'The admin role must keep the manage-users permission.');
+
+        $this->assertTrue($role->fresh()->hasPermissionTo('manage-users'));
+    }
+
+    /**
+     * Only Admins manage users, so neither a built-in nor a custom role can be
+     * given `manage-users`.
+     */
+    #[TestWith(['manager'])]
+    #[TestWith(['inventory-clerk'])]
+    public function test_manage_users_cannot_be_given_to_another_role(string $name): void
+    {
+        $role = Role::findOrCreate($name, 'web');
+
+        $this->actingAsAdmin();
+
+        $this->putJson('/api/v1/roles/'.$role->id.'/permissions', ['permissions' => ['view-reports', 'manage-users']])
+            ->assertUnprocessable()
+            ->assertJsonPath('error.errors.permissions.0', 'Only the admin role can have the manage-users permission.');
+
+        $this->assertFalse($role->fresh()->hasPermissionTo('manage-users'));
+    }
+
+    /**
+     * Deleting a role someone holds could leave them without any role.
+     */
+    public function test_role_assigned_to_a_user_cannot_be_deleted(): void
+    {
+        $role = Role::create(['name' => 'inventory-clerk', 'guard_name' => 'web']);
+        $user = User::factory()->create()->assignRole($role);
+
+        $this->actingAsAdmin();
+
+        $this->deleteJson('/api/v1/roles/'.$role->id)
+            ->assertConflict()
+            ->assertJsonPath('error.code', 'role.in_use');
+
+        $this->assertTrue($user->fresh()->hasRole('inventory-clerk'));
+    }
 }
