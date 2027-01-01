@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AuditEntryController;
 use App\Http\Controllers\Api\V1\PermissionController;
 use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\SettingsController;
+use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Auth\SpaAuthController;
 use App\Http\Middleware\EnsureUserIsActive;
 use Illuminate\Http\Request;
@@ -54,4 +55,10 @@ Route::prefix('v1')->name('api.v1.')->middleware(['auth:sanctum', EnsureUserIsAc
 
     Route::put('/roles/{role}/permissions', [RoleController::class, 'syncPermissions'])
         ->name('roles.sync-permissions');
+
+    // User management, for holders of `manage-users` (Admins only). There is no
+    // delete route: users are deactivated so their documents keep their name.
+    Route::apiResource('users', UserController::class)
+        ->except('destroy')
+        ->names('users');
 });

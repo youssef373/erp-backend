@@ -15,8 +15,9 @@ use Illuminate\Validation\Validator;
  *
  * The `permissions` array contains permission names to grant the role.
  * Any permissions not listed are revoked from the role, so an empty array
- * revokes them all. The admin role must always keep `manage-roles`; without it
- * nobody could manage roles any more.
+ * revokes them all. The admin role must always keep `manage-roles` and
+ * `manage-users`; without them nobody could manage roles or users any more. No
+ * other role can have `manage-users`, since only Admins manage users.
  *
  * Only users granted the `manage-roles` permission may sync permissions.
  */
@@ -55,12 +56,24 @@ class SyncRolePermissionsRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                if ($validator->errors()->isNotEmpty() || $this->route('role')->name !== UserRole::Admin->value) {
+                if ($validator->errors()->isNotEmpty()) {
                     return;
                 }
 
-                if (! in_array(UserPermission::ManageRoles->value, $this->input('permissions'), true)) {
-                    $validator->errors()->add('permissions', 'The admin role must keep the manage-roles permission.');
+                $permissions = $this->input('permissions');
+
+                if ($this->route('role')->name !== UserRole::Admin->value) {
+                    if (in_array(UserPermission::ManageUsers->value, $permissions, true)) {
+                        $validator->errors()->add('permissions', 'Only the admin role can have the manage-users permission.');
+                    }
+
+                    return;
+                }
+
+                foreach ([UserPermission::ManageRoles, UserPermission::ManageUsers] as $required) {
+                    if (! in_array($required->value, $permissions, true)) {
+                        $validator->errors()->add('permissions', "The admin role must keep the {$required->value} permission.");
+                    }
                 }
             },
         ];

@@ -7,6 +7,8 @@ use App\Models\DocumentAuditEntry;
 use App\Models\User;
 use App\Services\AuditActor;
 use App\Services\LifecycleEngine;
+use App\Services\UserManagementService;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Tests\Support\Lifecycle\CreatesLifecycleTables;
@@ -230,5 +232,20 @@ class AuditTrailRecordingTest extends TestCase
     private function engine(): LifecycleEngine
     {
         return app(LifecycleEngine::class);
+    }
+
+    /**
+     * Deactivating a user keeps their name on the history they created.
+     */
+    public function test_deactivated_user_stays_on_the_history_they_created(): void
+    {
+        $this->seed(RolesAndPermissionsSeeder::class);
+        $author = User::factory()->create()->assignRole('sales-rep');
+        $this->actingAs($author);
+        $this->makeDocument();
+
+        app(UserManagementService::class)->update($author, ['is_active' => false]);
+
+        $this->assertTrue(DocumentAuditEntry::query()->sole()->user->is($author));
     }
 }

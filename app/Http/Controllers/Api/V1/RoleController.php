@@ -10,6 +10,7 @@ use App\Http\Requests\Api\V1\SyncRolePermissionsRequest;
 use App\Http\Requests\Api\V1\UpdateRoleRequest;
 use App\Http\Resources\RoleResource;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -70,9 +71,10 @@ class RoleController extends Controller
     }
 
     /**
-     * Delete a role.
+     * Delete a role. A role that users still hold is kept, since deleting it
+     * could leave them without any role.
      */
-    public function destroy(Role $role): JsonResponse
+    public function destroy(Role $role, PermissionRegistrar $registrar): JsonResponse
     {
         $this->authorizeManageRoles();
 
@@ -80,7 +82,31 @@ class RoleController extends Controller
             return $this->builtInError();
         }
 
-        $role->delete();
+        // Giving a user the role needs this row too, so it waits until the
+        // delete is done, and the delete waits for it. Locking has to be the
+        // first query, or MySQL would not see a user added during the wait.
+        $isDeleted = DB::transaction(function () use ($role): bool {
+            $role = Role::query()->lockForUpdate()->findOrFail($role->getKey());
+
+            if ($role->users()->exists()) {
+                return false;
+            }
+
+            $role->delete();
+
+            return true;
+        });
+
+        if (! $isDeleted) {
+            return ApiResponse::error(
+                'role.in_use',
+                'This role is assigned to users. Remove it from them first.',
+                null,
+                409,
+            );
+        }
+
+        $registrar->forgetCachedPermissions();
 
         return ApiResponse::ok(null);
     }
