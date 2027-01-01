@@ -284,4 +284,23 @@ class RolesAndPermissionsTest extends TestCase
     {
         return User::factory()->create()->assignRole(...$roles);
     }
+
+    /**
+     * Each deploy repairs the locked permissions: Admin has both of them, and no
+     * other role has `manage-users`.
+     */
+    public function test_reseeding_restores_the_locked_permissions(): void
+    {
+        Role::findByName('admin')->revokePermissionTo(['manage-users', 'manage-roles']);
+        Role::findByName('manager')->givePermissionTo('manage-users');
+        Role::create(['name' => 'inventory-clerk'])->givePermissionTo('manage-users');
+
+        $this->seed(RolesAndPermissionsSeeder::class);
+
+        $this->assertTrue($this->userWithRoles('admin')->can('manage-users'));
+        $this->assertTrue($this->userWithRoles('admin')->can('manage-roles'));
+        $this->assertFalse($this->userWithRoles('manager')->can('manage-users'));
+        $this->assertTrue($this->userWithRoles('manager')->can('view-reports'));
+        $this->assertFalse($this->userWithRoles('inventory-clerk')->can('manage-users'));
+    }
 }
