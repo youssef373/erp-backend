@@ -64,6 +64,10 @@ final class ApiExceptionRenderer
             return self::isVersionedApi($request) ? ApiResponse::error('document.number_immutable', $e->getMessage(), null, 422) : null;
         });
 
+        $exceptions->render(function (LastActiveAdmin $e, Request $request): ?JsonResponse {
+            return self::isVersionedApi($request) ? ApiResponse::error('user.last_admin', $e->getMessage(), null, 409) : null;
+        });
+
         $exceptions->render(function (ValidationException $e, Request $request): ?JsonResponse {
             return self::isVersionedApi($request) ? ApiResponse::validation($e->errors(), $e->getMessage()) : null;
         });
